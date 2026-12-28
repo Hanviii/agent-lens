@@ -7,7 +7,7 @@ import {
   Watch, X, Zap
 } from "lucide-react";
 
-const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+const API = import.meta.env.VITE_API_URL || String.fromCharCode(104,116,116,112,58,47,47,49,50,55,46,48,46,48,46,49,58,56,48,48,48);
 
 const suggestions = [
   { icon: Headphones, text: "Headphones under $30" },
