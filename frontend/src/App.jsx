@@ -27,14 +27,24 @@ function getCategory(product) {
 }
 
 function ProductArt({ product, index }) {
+  const [imageFailed, setImageFailed] = useState(false);
   const title = (product.title || "").toLowerCase();
+
   const Icon = /watch|band/.test(title) ? Watch
     : /laptop|computer|monitor|keyboard/.test(title) ? Laptop
     : /speaker|radio/.test(title) ? AudioLines
     : /headphone|earbud|earphone/.test(title) ? Headphones : Cpu;
 
-  if (product.image_url) {
-    return <img className="product-image" src={product.image_url} alt={product.title} loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} />;
+  if (product.image_url && !imageFailed) {
+    return (
+      <img
+        className="product-image"
+        src={product.image_url}
+        alt={product.title || "Product image"}
+        loading="lazy"
+        onError={() => setImageFailed(true)}
+      />
+    );
   }
 
   return (
@@ -51,6 +61,8 @@ function App() {
   const [products, setProducts] = useState([]);
   const [activeCategory, setActiveCategory] = useState("All products");
   const [minRating, setMinRating] = useState("0");
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
   const [sort, setSort] = useState("relevance");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -102,19 +114,51 @@ function App() {
 
   const visibleProducts = useMemo(() => {
     let list = [...products];
-
+  
     if (showFavoritesOnly) {
       list = list.filter((p) =>
         favorites.includes(p.product_id || p.title)
       );
     }
-    list = list.filter((p) => Number(p.rating || 0) >= Number(minRating));
-    if (sort === "price-low") list.sort((a, b) => Number(a.price ?? Infinity) - Number(b.price ?? Infinity));
-    if (sort === "price-high") list.sort((a, b) => Number(b.price ?? -Infinity) - Number(a.price ?? -Infinity));
-    if (sort === "rating") list.sort((a, b) => Number(b.rating || 0) - Number(a.rating || 0));
+  
+    if (activeCategory !== "All products") {
+      list = list.filter((p) => getCategory(p) === activeCategory);
+    }
+  
+    list = list.filter((p) => {
+      const rating = Number(p.rating || 0);
+      const price = Number(p.price);
+  
+      if (rating < Number(minRating)) return false;
+      if (minPrice !== "" && (!Number.isFinite(price) || price < Number(minPrice))) return false;
+      if (maxPrice !== "" && (!Number.isFinite(price) || price > Number(maxPrice))) return false;
+  
+      return true;
+    });
+  
+    if (sort === "price-low") {
+      list.sort((a, b) => Number(a.price ?? Infinity) - Number(b.price ?? Infinity));
+    }
+  
+    if (sort === "price-high") {
+      list.sort((a, b) => Number(b.price ?? -Infinity) - Number(a.price ?? -Infinity));
+    }
+  
+    if (sort === "rating") {
+      list.sort((a, b) => Number(b.rating || 0) - Number(a.rating || 0));
+    }
+  
     return list;
-  }, [products, activeCategory, minRating, sort, showFavoritesOnly, favorites]);
-
+  }, [
+    products,
+    activeCategory,
+    minRating,
+    minPrice,
+    maxPrice,
+    sort,
+    showFavoritesOnly,
+    favorites
+  ]);
   function toggleFavorite(id) {
     setFavorites((old) => old.includes(id) ? old.filter((x) => x !== id) : [...old, id]);
   }
@@ -190,18 +234,71 @@ function App() {
           </div>
 
           {showFilters && products.length > 0 && (
-            <div className="filter-panel">
-              <label>Minimum rating
-                <select value={minRating} onChange={(e) => setMinRating(e.target.value)}>
-                  <option value="0">Any rating</option>
-                  <option value="3">3+ stars</option>
-                  <option value="4">4+ stars</option>
-                  <option value="4.5">4.5+ stars</option>
-                </select>
-              </label>
-            </div>
-          )}
+  <div className="filter-panel">
+    <label>
+      Minimum rating
+      <select
+        value={minRating}
+        onChange={(e) => setMinRating(e.target.value)}
+      >
+        <option value="0">Any rating</option>
+        <option value="3">3+ stars</option>
+        <option value="4">4+ stars</option>
+        <option value="4.5">4.5+ stars</option>
+      </select>
+    </label>
 
+    <label>
+      Minimum price ($)
+      <input
+        type="number"
+        min="0"
+        placeholder="No minimum"
+        value={minPrice}
+        onChange={(e) => setMinPrice(e.target.value)}
+      />
+    </label>
+
+    <label>
+      Maximum price ($)
+      <input
+        type="number"
+        min="0"
+        placeholder="No maximum"
+        value={maxPrice}
+        onChange={(e) => setMaxPrice(e.target.value)}
+      />
+    </label>
+
+    <button
+      type="button"
+      className="reset-filters"
+      onClick={() => {
+        setMinRating("0");
+        setMinPrice("");
+        setMaxPrice("");
+        setActiveCategory("All products");
+      }}
+    >
+      Reset filters
+    </button>
+  </div>
+)}
+{products.length > 0 && (
+  <div className="category-tabs">
+    {categories.map((category) => (
+      <button
+        key={category}
+        className={`category-tab ${
+          activeCategory === category ? "active" : ""
+        }`}
+        onClick={() => setActiveCategory(category)}
+      >
+        {category}
+      </button>
+    ))}
+  </div>
+)}
           {products.length > 0 && (
   <div className="results-toolbar">
     <div className="toolbar-count">
@@ -273,8 +370,15 @@ function App() {
                       <p className="product-description">{product.description || "A product selected from the AgentLens discovery catalog."}</p>
                       <div className="product-bottom">
                         <div className="price">
-                          {product.price != null ? `$${Number(product.price).toFixed(2)}` : "Price unavailable"}
-                          {product.rating_count > 0 && <span>{Number(product.rating_count).toLocaleString()} reviews</span>}
+                        {product.price != null && Number.isFinite(Number(product.price))
+  ? `$${Number(product.price).toFixed(2)}`
+  : <span className="price-unavailable">Price unavailable</span>}
+                          {product.rating_count > 0 && (
+  <span>
+    {Number(product.rating_count).toLocaleString()}{" "}
+    {Number(product.rating_count) === 1 ? "review" : "reviews"}
+  </span>
+)}
                         </div>
                         <button className="details-button" title="View product details" aria-label={`View details for ${product.title || "product"}`} onClick={() => setSelectedProduct(product)}>
                           <ArrowRight size={17} />
