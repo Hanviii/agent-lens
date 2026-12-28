@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT / "backend"))
 
 from app.services.intent_parser import extract_intent
@@ -119,6 +119,7 @@ def evaluate_products():
 
     benchmark_path = (
         PROJECT_ROOT
+        / "docs"
         / "evaluation"
         / "datasets"
         / "benchmark_questions.json"

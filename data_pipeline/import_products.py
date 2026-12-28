@@ -4,8 +4,9 @@ import os
 import sys
 from pathlib import Path
 
-from neo4j import GraphDatabase
 from dotenv import load_dotenv
+from neo4j import GraphDatabase
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 BACKEND_DIR = PROJECT_ROOT / "backend"
@@ -20,59 +21,71 @@ NEO4J_DATABASE = os.getenv("NEO4J_DATABASE", "").strip()
 
 BATCH_SIZE = 500
 
-# Keep only fields that are useful and predictable for our graph.
+
+def clean_string_list(value):
+    if value is None:
+        return []
+
+    if isinstance(value, list):
+        values = value
+    else:
+        values = [value]
+
+    return [
+        str(item).strip()
+        for item in values
+        if item is not None and str(item).strip()
+    ]
+
+
 def normalize_product(raw):
-    product_id = raw.get("parent_asin") or raw.get("product_id") or raw.get("asin")
+    product_id = raw.get("product_id") or raw.get("parent_asin") or raw.get("asin")
     title = raw.get("title")
 
     if not product_id or not title:
         return None
 
     def clean_text(value):
-        if isinstance(value, list):
-            return " ".join(str(item) for item in value if item)
         if value is None:
             return None
         return str(value).strip() or None
 
-    price = raw.get("price")
-    rating = raw.get("average_rating")
-    rating_count = raw.get("rating_number")
+    def clean_number(value, converter):
+        try:
+            return converter(value) if value not in (None, "") else None
+        except (TypeError, ValueError):
+            return None
 
-    try:
-        price = float(price) if price not in (None, "") else None
-    except (TypeError, ValueError):
-        price = None
+    categories = clean_string_list(raw.get("categories"))
+    main_category = clean_text(raw.get("main_category"))
 
-    try:
-        rating = float(rating) if rating not in (None, "") else None
-    except (TypeError, ValueError):
-        rating = None
+    if main_category and main_category not in categories:
+        categories.insert(0, main_category)
 
-    try:
-        rating_count = int(rating_count) if rating_count not in (None, "") else None
-    except (TypeError, ValueError):
-        rating_count = None
+    description = clean_string_list(raw.get("description"))
+    features = clean_string_list(raw.get("features"))
+
+    details = raw.get("details")
+    if not isinstance(details, dict):
+        details = {}
+
+    image_url = clean_text(raw.get("image_url"))
 
     return {
         "product_id": str(product_id).strip(),
         "title": str(title).strip(),
-        "main_category": clean_text(raw.get("main_category")),
-        "price": price,
-        "average_rating": rating,
-        "rating_number": rating_count,
+        "main_category": main_category,
+        "categories": categories,
+        "price": clean_number(raw.get("price"), float),
+        "currency": clean_text(raw.get("currency")),
+        "average_rating": clean_number(raw.get("average_rating"), float),
+        "rating_number": clean_number(raw.get("rating_number"), int),
         "store": clean_text(raw.get("store")),
-        "features": clean_text(raw.get("features")),
-        "description": clean_text(raw.get("description")),
-        "image_url": (
-            raw.get("images", [{}])[0].get("hi_res")
-            or raw.get("images", [{}])[0].get("large")
-            or raw.get("images", [{}])[0].get("thumb")
-            if isinstance(raw.get("images"), list)
-            and raw.get("images")
-            and isinstance(raw.get("images")[0], dict)
-            else None
-        ),
+        "features": features,
+        "description": description,
+        "description_text": " ".join(description),
+        "details_json": json.dumps(details, ensure_ascii=False),
+        "image_url": image_url,
     }
 
 
@@ -92,6 +105,7 @@ def read_batches(path, batch_size):
                 ) from exc
 
             product = normalize_product(raw)
+
             if product:
                 batch.append(product)
 
@@ -106,33 +120,50 @@ def read_batches(path, batch_size):
 def import_batch(session, batch):
     query = """
     UNWIND $products AS item
+
     MERGE (p:Product {product_id: item.product_id})
+
     SET p.title = item.title,
         p.main_category = item.main_category,
+        p.categories = item.categories,
         p.price = item.price,
+        p.currency = item.currency,
         p.average_rating = item.average_rating,
         p.rating_number = item.rating_number,
         p.store = item.store,
         p.features = item.features,
         p.description = item.description,
+        p.description_text = item.description_text,
+        p.details_json = item.details_json,
         p.image_url = item.image_url
+
     WITH p, item
-    FOREACH (_ IN CASE
-        WHEN item.main_category IS NOT NULL AND item.main_category <> ''
-        THEN [1] ELSE [] END |
-        MERGE (c:Category {name: item.main_category})
-        MERGE (p)-[:BELONGS_TO]->(c)
-    )
-    RETURN count(p) AS processed
+
+    UNWIND CASE
+        WHEN size(item.categories) > 0 THEN item.categories
+        ELSE []
+    END AS category_name
+
+    MERGE (c:Category {name: category_name})
+    MERGE (p)-[:BELONGS_TO]->(c)
+
+    RETURN count(DISTINCT p) AS processed
     """
+
     result = session.run(query, products=batch)
     return result.single()["processed"]
 
 
 def main():
-    if not all([NEO4J_URI, NEO4J_USERNAME, NEO4J_PASSWORD, NEO4J_DATABASE]):
+    if not all([
+        NEO4J_URI,
+        NEO4J_USERNAME,
+        NEO4J_PASSWORD,
+        NEO4J_DATABASE,
+    ]):
         sys.exit(
-            "Missing Neo4j settings. Check backend/.env without sharing its contents."
+            "Missing Neo4j settings. Check backend/.env "
+            "without sharing its contents."
         )
 
     if not DATA_FILE.exists():
@@ -156,9 +187,10 @@ def main():
                 batch_number += 1
                 processed = import_batch(session, batch)
                 total += processed
+
                 print(
-                    f"Batch {batch_number}: {processed} products processed "
-                    f"(total: {total})"
+                    f"Batch {batch_number}: {processed} products "
+                    f"processed (total: {total})"
                 )
 
         print(f"\nImport complete. Products processed: {total}")

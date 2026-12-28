@@ -106,19 +106,18 @@ def extract_image_url(raw):
             if not isinstance(value, str):
                 continue
 
-            # Extract the destination from Markdown: [text](URL)
-            if "](" in value and ")" in value:
-                url = value.split("](", 1)[1].split(")", 1)[0].strip()
-            else:
-                url = value.strip()
+            value = value.strip()
 
-            url = url.replace(r"\\_", "_")
+            # Extract the URL inside Markdown: [text](URL)
+            if "](" in value:
+                value = value.split("](", 1)[1].split(")", 1)[0]
 
-            if url.startswith(("https://", "http://")):
-                return url
+            value = value.replace(r"\_", "_").strip()
+
+            if value.startswith(("https://", "http://")):
+                return value
 
     return None
-
 
 def clean_product(raw):
     product_id = str(raw.get("parent_asin") or "").strip()

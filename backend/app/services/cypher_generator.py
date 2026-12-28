@@ -108,6 +108,18 @@ HEADPHONE_EXCLUSIONS = [
     "coiled audio cable",
     "aux cord",
     "replacement aux cord",
+    "headphone pouch",
+    "earphone pouch",
+    "headphone carrying bag",
+    "headphone protective cover",
+    "airpods pro case",
+    "earbuds protective case",
+    "replacement charge cable",
+    "usb charge cable",
+    "charging cord replacement",
+    "earphone holder",
+    "earphone clip",
+    "clip-on earrings",
 ]
 
 
@@ -144,7 +156,9 @@ def generate_cypher(
     category = intent.get("category")
     terms = CATEGORY_TERMS.get(category, [])
 
-    # Match the requested category against product titles.
+        # Match the requested category against product titles.
+    # Descriptions are deliberately excluded because they can
+    # mention accessories and related products.
     if terms:
         category_conditions = []
 
@@ -187,14 +201,10 @@ def generate_cypher(
             ")"
         )
 
-    # Apply an additional keyword filter when supplied.
+    # Apply descriptive keyword matching to the product title.
     if keyword and not product_type:
         conditions.append(
-            "("
-            "toLower(coalesce(p.title, '')) CONTAINS $keyword "
-            "OR toLower(coalesce(p.description, '')) "
-            "CONTAINS $keyword"
-            ")"
+            "toLower(coalesce(p.title, '')) CONTAINS $keyword"
         )
         params["keyword"] = keyword
 
@@ -248,7 +258,7 @@ def generate_cypher(
         conditions.append(
             "any(term IN $required_text_terms WHERE "
             "toLower(coalesce(p.title, '')) CONTAINS term "
-            "OR toLower(coalesce(p.description, '')) CONTAINS term)"
+            "OR toLower(coalesce(p.description_text, '')) CONTAINS term)"
         )
 
     # Minimum price.
@@ -313,7 +323,7 @@ def generate_cypher(
            p.rating_number AS rating_count,
            p.store AS store,
            p.image_url AS image_url,
-           p.description AS description
+           p.description_text AS description
     ORDER BY {order_clause}
     LIMIT $limit
     """

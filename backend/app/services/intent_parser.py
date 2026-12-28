@@ -119,9 +119,11 @@ def extract_intent(question: str) -> dict[str, Any]:
     }
 
     padded_question = f" {lowered} "
+    recognized_category_terms: list[str] = []
     for category, terms in categories.items():
         if any(f" {term} " in padded_question for term in terms):
             intent["category"] = category
+            recognized_category_terms = terms
             break
 
     # Identify a specific product type within a broad category.
@@ -166,6 +168,13 @@ def extract_intent(question: str) -> dict[str, Any]:
 
     # Remove recognized filters and conversational filler.
     cleaned = lowered
+
+    # Category words are already represented by the structured category
+    # filter. Remove them from free-text keywords to avoid applying the same
+    # constraint twice (for example, requiring the literal word "headphones"
+    # after the category matcher has already allowed "earbuds" and "earphones").
+    for term in sorted(recognized_category_terms, key=len, reverse=True):
+        cleaned = re.sub(rf"\b{re.escape(term)}\b", " ", cleaned)
 
     cleaned = re.sub(
         r"\b(?:active noise cancellation|noise[- ]cancell?ing|anc)\b",

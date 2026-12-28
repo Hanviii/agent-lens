@@ -1,4 +1,3 @@
-
 CREATE INDEX product_title_index IF NOT EXISTS
 FOR (p:Product)
 ON (p.title);

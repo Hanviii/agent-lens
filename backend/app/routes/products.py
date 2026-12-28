@@ -32,8 +32,8 @@ def get_products(
     if search and search.strip():
         conditions.append(
             "(toLower(p.title) CONTAINS toLower($search) "
-            "OR toLower(coalesce(p.description, '')) "
-            "CONTAINS toLower($search))"
+"OR toLower(coalesce(p.description_text, '')) "
+"CONTAINS toLower($search))"
         )
         params["search"] = search.strip()
 
@@ -82,7 +82,7 @@ def get_products(
            p.rating_number AS rating_count,
            p.store AS store,
            p.image_url AS image_url,
-           p.description AS description
+           p.description_text AS description
     ORDER BY p.average_rating DESC, p.title ASC
     SKIP $offset
     LIMIT $limit

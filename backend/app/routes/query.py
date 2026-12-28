@@ -22,11 +22,21 @@ def query_products(request: QueryRequest):
 
     try:
         # Parse deterministic filters from the user's original question.
+        stage_started = perf_counter()
         rule_intent = extract_intent(request.question)
+        print(
+            f"TIMING rule_parser_ms: "
+            f"{(perf_counter() - stage_started) * 1000:.2f}"
+        )
 
-        # Try Llama for additional category/product-type interpretation.
+        # Measure the local Llama model separately.
+        stage_started = perf_counter()
         try:
             llama_intent = extract_intent_with_llama(request.question)
+            print(
+                f"TIMING llama_ms: "
+                f"{(perf_counter() - stage_started) * 1000:.2f}"
+            )
             print("AgentLens: using merged Llama and rule-based intent")
         except Exception as exc:
             print(
@@ -68,7 +78,12 @@ def query_products(request: QueryRequest):
         print("DEBUG rating operator:", intent.get("rating_operator"))
         print("DEBUG feature terms:", intent.get("required_text_terms", []))
         print("DEBUG generated query:", cypher)
+        stage_started = perf_counter()
         result = execute_cypher(cypher, params)
+        print(
+            f"TIMING neo4j_ms: "
+            f"{(perf_counter() - stage_started) * 1000:.2f}"
+        )
 
         response = format_response(
             result["records"],

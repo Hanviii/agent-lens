@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 # Allow importing the backend application from the project root.
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_PATH = PROJECT_ROOT / "backend"
 sys.path.insert(0, str(BACKEND_PATH))
 
@@ -12,7 +12,7 @@ from app.services.intent_parser import extract_intent
 
 
 BENCHMARK_PATH = (
-    PROJECT_ROOT / "evaluation" / "datasets" / "benchmark_questions.json"
+    PROJECT_ROOT / "docs" / "evaluation" / "datasets" / "benchmark_questions.json"
 )
 
 
