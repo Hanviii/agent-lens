@@ -144,7 +144,9 @@ def generate_cypher(
     category = intent.get("category")
     terms = CATEGORY_TERMS.get(category, [])
 
-    # Match the requested category against product titles.
+        # Match the requested category against product titles.
+    # Descriptions are deliberately excluded because they can
+    # mention accessories and related products.
     if terms:
         category_conditions = []
 
@@ -192,7 +194,7 @@ def generate_cypher(
         conditions.append(
             "("
             "toLower(coalesce(p.title, '')) CONTAINS $keyword "
-            "OR toLower(coalesce(p.description, '')) "
+            "OR toLower(coalesce(p.description_text, ''))"
             "CONTAINS $keyword"
             ")"
         )
@@ -241,6 +243,16 @@ def generate_cypher(
         END
         """
 
+    # Required feature evidence must exist in the current title or description.
+    required_text_terms = intent.get("required_text_terms") or []
+    if required_text_terms:
+        params["required_text_terms"] = required_text_terms
+        conditions.append(
+            "any(term IN $required_text_terms WHERE "
+            "toLower(coalesce(p.title, '')) CONTAINS term "
+            "OR toLower(coalesce(p.description_text, '')) CONTAINS term)"
+        )
+
     # Minimum price.
     if intent.get("min_price") is not None:
         conditions.append(
@@ -250,8 +262,11 @@ def generate_cypher(
 
     # Maximum price.
     if intent.get("max_price") is not None:
+        max_price_operator = (
+            "<" if intent.get("max_price_operator") == "<" else "<="
+        )
         conditions.append(
-            "p.price IS NOT NULL AND p.price <= $max_price"
+            f"p.price IS NOT NULL AND p.price {max_price_operator} $max_price"
         )
         params["max_price"] = intent["max_price"]
 
@@ -280,10 +295,10 @@ def generate_cypher(
         ALLOWED_SORTS["relevance"],
     )
 
-    limit = intent.get("limit", 10)
+    limit = intent.get("limit", 25)
 
     if not isinstance(limit, int) or isinstance(limit, bool):
-        limit = 10
+        limit = 25
 
     limit = max(1, min(limit, 50))
     params["limit"] = limit
@@ -300,7 +315,7 @@ def generate_cypher(
            p.rating_number AS rating_count,
            p.store AS store,
            p.image_url AS image_url,
-           p.description AS description
+           p.description_text AS description
     ORDER BY {order_clause}
     LIMIT $limit
     """
